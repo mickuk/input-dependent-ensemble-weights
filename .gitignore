@@ -1,0 +1,42 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.venv/
+.env
+build/
+dist/
+.coverage
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+.ipynb_checkpoints/
+*_tmp
+
+# Results and data (reproducible by the scripts)
+outputs/
+results/
+data/
+openml_cache/
+
+# Report and slides: only the final PDFs are versioned (LaTeX sources live in Overleaf)
+report/*
+!report/*.pdf
+!report/.gitkeep
+# Report helper scripts: keep the .py files, ignore generated tables, figures and PDFs
+report_build/tables/
+report_build/figures/
+report_build/*.pdf
+
+# LaTeX build files, in case sources end up in the repo
+*.aux
+*.log
+*.out
+*.toc
+*.bbl
+*.blg
+*.synctex.gz
+*.fdb_latexmk
+*.fls

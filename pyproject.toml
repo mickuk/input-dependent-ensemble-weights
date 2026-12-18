@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "idew"
+version = "0.1.0"
+description = "When should ensemble weights depend on the input? Range lemma, gain decomposition and a cross-fitted gate"
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [{name = "Frydrysiak"}, {name = "Kukla"}]
+dependencies = [
+    "numpy>=1.24",
+    "scipy>=1.10",
+    "scikit-learn>=1.6,<2",
+    "pandas>=2.0",
+    "openml>=0.14",
+    "statsmodels>=0.14",
+    "autorank>=1.1",
+    "matplotlib>=3.8",
+]
+
+[project.optional-dependencies]
+# cvxpy is used only by tests/test_qp.py as a reference solver
+dev = ["pytest>=8", "ruff>=0.7", "cvxpy>=1.4"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 99

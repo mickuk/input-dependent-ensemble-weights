@@ -1,0 +1,534 @@
+% When Should Ensemble Weights Depend on the Input? -- final plan of research project 2 (English version)
+% Template as in the project 1 plan (Ensemble_project_Frydrysiak_Kukla.pdf).
+% Compile (MiKTeX / TeX Live) at least twice so that references and the table of contents resolve:
+%   pdflatex proposal_en.tex
+%   pdflatex proposal_en.tex
+\documentclass[11pt,a4paper]{article}
+
+\input{glyphtounicode}
+\pdfgentounicode=1
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[english]{babel}
+\usepackage[a4paper,margin=2.45cm]{geometry}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{array,booktabs,tabularx}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,calc,babel}
+\usepackage[numbers,sort&compress]{natbib}
+
+
+\definecolor{titleblue}{RGB}{34,52,71}   % title and section headings
+\definecolor{linkblue}{RGB}{55,93,124}   % page header, links, table of contents
+\definecolor{edgegray}{RGB}{150,150,140}
+\definecolor{quietgray}{RGB}{95,95,95}
+\colorlet{tikzaccent}{linkblue}
+
+\usepackage[colorlinks=true,linkcolor=linkblue,citecolor=linkblue,urlcolor=linkblue]{hyperref}
+
+% ---------------------------------------------------------------- page layout
+\setlength{\headheight}{14pt}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\textcolor{linkblue}{When Should Ensemble Weights Depend on the Input?}}
+\fancyhead[R]{\small\textcolor{linkblue}{Research Plan}}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.35pt}
+
+\titleformat{\section}{\normalfont\large\bfseries\color{titleblue}}{\thesection.}{0.65em}{}
+\titleformat{\subsection}{\normalfont\normalsize\bfseries\color{titleblue}}{\thesubsection}{0.65em}{}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5.2pt plus 1pt}
+\setlist{itemsep=2pt,topsep=4pt}
+\renewcommand{\arraystretch}{1.18}
+\setcounter{tocdepth}{2}
+
+% ---------------------------------------------------------------- notation
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\E}{\mathbb{E}}
+\DeclareMathOperator*{\argmin}{arg\,min}
+\DeclareMathOperator{\clip}{clip}
+\DeclareMathOperator{\dist}{dist}
+\DeclareMathOperator{\Var}{Var}
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\fmin}{\underline{f}}
+\newcommand{\fmax}{\overline{f}}
+\newcommand{\simplex}{\mathcal{S}}
+\newcommand{\Drew}{\Delta_{\mathrm{rew}}}
+\newcommand{\Dext}{\Delta_{\mathrm{ext}}}
+\newcommand{\Grew}{\hat G_{\mathrm{rew}}}
+\newcommand{\Gext}{\hat G_{\mathrm{ext}}}
+\newcommand{\nr}[1]{\textcolor{tikzaccent}{#1}}
+\newcommand{\stepnum}[1]{\textcolor{tikzaccent}{\textbf{#1}}}
+
+\theoremstyle{plain}
+\newtheorem{lemma}{Lemma}
+\newtheorem{corollary}{Corollary}
+
+% non-floating figure and tables (they stay exactly where they are in the text) and References in the table of contents
+\makeatletter
+\newcommand{\figcaption}{\def\@captype{figure}\caption}
+\newcommand{\tabcaption}{\def\@captype{table}\caption}
+\makeatother
+\renewcommand{\bibsection}{\section*{\refname}\phantomsection\addcontentsline{toc}{section}{\refname}}
+% do not break the page before a heading just because it is a heading (avoids half-empty pages)
+\makeatletter
+\@secpenalty=0
+\makeatother
+
+
+\begin{document}
+
+% ---------------------------------------------------------------- title page
+\begin{center}
+  {\small\scshape Research Plan\par}
+  \vspace{8.5pt}
+  {\LARGE\bfseries\color{titleblue}\fontsize{17.28}{18.17}\selectfont When Should Ensemble Weights\\ Depend on the Input?\par}
+  \vspace{4.4pt}
+  {\large How much local model weights can gain and when they are worth using\par}
+  \vspace{6.2pt}
+  \rule{0.88\textwidth}{0.5pt}\par
+  \vspace{3.3pt}
+  \begin{tabular}{@{}ll@{}}
+    Authors: & \textit{Norbert Frydrysiak \& Michał Kukla}\\
+    Document: & Final plan of research project 2\\
+    Date: & December 8, 2026
+  \end{tabular}
+\end{center}
+\vspace{7.1pt}
+
+\begin{abstract}
+Stacking combines several models with one set of weights, although the models are often good in different parts of the data. There are many methods in which the weights depend on the input, but one usually does not check first whether such weights can help on a given dataset at all, and by how much. We start from a simple fact: the best weighted average of the models with input-dependent weights is the best possible prediction clipped to the range between the smallest and the largest model prediction. This lets us split the advantage of a flexible meta-model over ordinary stacking into a gain from local weights and a gain from going outside the model range (extrapolation). A simple test on the training data, which we call the gate, decides for each dataset whether to switch local weights on. We also compare local weights computed in the feature space and in a three-dimensional competence space whose axes are the spread of the model predictions, their level, and how atypical the point is. The study covers simulations with a known ground truth and 12 OpenML datasets each for regression and for binary classification.
+\end{abstract}
+
+\clearpage
+\tableofcontents
+\clearpage
+
+% ---------------------------------------------------------------------------
+\section{Problem formulation}
+
+\subsection{Data, base models and stacking}
+
+We have $n$ pairs $(x_i,y_i)$, where $x_i\in\R^d$, and $y_i\in\R$ in regression or $y_i\in\{0,1\}$ in binary classification. The pairs are independent draws from one distribution, and the test data come from the same distribution. $M$ fixed base models ($M=5$ on real data) give predictions $f(x)=(f_1(x),\dots,f_M(x))$; in classification these are probabilities of class~1. The loss is the squared error; its mean is the mean squared error in regression and the Brier score in classification. For training points we use out-of-fold predictions $f_i$, that is, predictions of models that have not seen these points (step~1 in Section~\ref{sec:pipeline}).
+
+The model weights are non-negative and sum to one, so the prediction is a weighted average of the model predictions, that is, their \emph{convex combination}; we denote the set of such weight vectors (the simplex) by $\simplex$. Global stacking, a variant of Breiman's stacking~\cite{breiman1996}, uses one weight vector $w_0$ for all points; its prediction at $x$ is $a(x)$:
+\[
+w_0=\argmin_{w\in\simplex}\frac1n\sum_{i=1}^n\big(y_i-w^\top f_i\big)^2,\qquad a(x)=w_0^\top f(x).
+\]
+Local weighting lets the weights depend on the input, $w(x)\in\simplex$, and gives the prediction $w(x)^\top f(x)$. We denote the smallest and the largest model prediction by $\fmin(x)=\min_j f_j(x)$ and $\fmax(x)=\max_j f_j(x)$, their difference, the \emph{spread}, by $D(x)=\fmax(x)-\fmin(x)$, and we call the interval $[\fmin(x),\fmax(x)]$ the \emph{model range} at $x$. Every combination with weights from $\simplex$ gives a prediction in this range.
+
+\subsection{The best input-dependent weights}\label{sec:lemma}
+
+Let $m(x)=\E[Y\mid X=x]$ denote the best possible prediction, that is, the mean value of $y$ for a given $x$ (in classification: the probability of class~1), and let $c(x)=\clip\big(m(x);\fmin(x),\fmax(x)\big)$ be this prediction clipped to the model range, where $\clip(u;l,h)=\min\{\max\{u,l\},h\}$. We assume that $Y$ and the model predictions have finite variance.
+
+\begin{lemma}\label{lem:clip}
+With the base models fixed (we treat the trained models as given functions), every weight function $w:\R^d\to\simplex$ satisfies
+\[
+\E\big[(Y-w(X)^\top f(X))^2\big]\ \ge\ \E\big[\Var(Y\mid X)\big]+\E\big[(m(X)-c(X))^2\big].
+\]
+Equality holds for every weight function with $w(x)^\top f(x)=c(x)$, and such a function exists.
+\end{lemma}
+Put simply: the best that weights depending on $x$ can give is the prediction $m(x)$ when it lies in the model range, and otherwise the nearer end of the range.
+\begin{proof}
+Fix $x$. The convex combinations of the numbers $f_1(x),\dots,f_M(x)$ fill exactly the interval $[\fmin(x),\fmax(x)]$. For every number $v$ we have $\E[(Y-v)^2\mid X=x]=\Var(Y\mid X=x)+(m(x)-v)^2$, so among the $v$ in this interval the conditional loss is smallest at the point nearest to $m(x)$, that is, at $v=c(x)$. The inequality therefore holds for each $x$ separately and, after averaging over $X$, also for the expected loss; equality holds when $w(x)^\top f(x)=c(x)$ for every $x$. Such weights are easy to give: when $D(x)>0$, the model with the largest prediction gets the weight $(c(x)-\fmin(x))/D(x)$ and the model with the smallest prediction gets the rest (ties are broken by the smallest index); when $D(x)=0$, any weights give $c(x)$.
+\end{proof}
+
+\paragraph{Decomposition of the gain.} Let $R(g)=\E[(Y-g(X))^2]$ denote the expected loss, or risk, of a prediction $g$. The advantage of the best possible prediction $m$ over global stacking splits into two non-negative parts:
+\[
+R(a)-R(m)=\underbrace{R(a)-R(c)}_{\Drew\ \text{(local weights)}}+\underbrace{R(c)-R(m)}_{\Dext\ \text{(extrapolation)}}.
+\]
+The first part is non-negative by the lemma (fixed weights are a special case of weights that depend on $x$), and the second because $R(g)-R(m)=\E[(g(X)-m(X))^2]\ge0$ for every prediction $g$. The reweighting gain $\Drew$ is the largest gain that any local weights can give, and the extrapolation gain $\Dext$ can be obtained only by a meta-model that goes outside the model range. This also holds in classification: when all models predict a probability of about 0.6 and the true one is 0.9, no convex combination gets close to 0.9, so $\Dext$ also includes the gain from better calibration. Weights should therefore depend on the input when $\Drew$ is large and the local weights can be learned well from data.
+
+\begin{corollary}[gain only where the models disagree]\label{cor:spread}
+The pointwise gain from local weights $\gamma(x)=(m(x)-a(x))^2-(m(x)-c(x))^2$, whose mean is $\Drew=\E[\gamma(X)]$, satisfies
+\[
+0\le\gamma(x)\le D(x)\Big(D(x)+2\dist\big(m(x),[\fmin(x),\fmax(x)]\big)\Big),
+\]
+where $\dist(u,[l,h])=\max\{l-u,\,0,\,u-h\}$ is the distance of a number $u$ from the interval $[l,h]$; for $u=m(x)$ and the model range it equals $|m(x)-c(x)|$. In particular, $\gamma(x)\le D(x)^2$ when $m(x)$ lies in the range, and $\gamma(x)=0$ when all models give the same prediction.
+\end{corollary}
+The proof is in Appendix~\ref{app:proofs}. The corollary carries over to input-dependent weights the known observation that combining models helps only where the models disagree~\cite{krogh1995,wood2023}. In practice we do not know $m$, so in the method (Section~\ref{sec:pipeline}) we replace it with a flexible meta-model $\hat g$, and $c$ with its version clipped to the model range, $\hat c$.
+
+\subsection{Research questions and predictions}\label{sec:rq}
+
+\begin{enumerate}[label=\textbf{RQ\arabic*}, leftmargin=3.2em]
+  \item \textbf{Whether and how much?} Compared with global stacking, how much do local weights gain, and how much does extrapolation gain? On how many datasets is the gain from local weights significantly positive?
+  \item \textbf{Where?} Is the gain from local weights concentrated at points with a large spread of predictions? Do local weights computed in the three-dimensional competence space $z$ (Section~\ref{sec:z}) work better or worse than those computed in the feature space $x$?
+  \item \textbf{How safely?} Which method captures the largest part of the possible gain: the clipped meta-model, or explicit local weights from $k$-NN or competence-forest neighborhoods (Sections~\ref{sec:qp}-\ref{sec:forest})? Does the gate correctly decide when to switch local weights on, and does it never lose significantly to global stacking?
+\end{enumerate}
+
+We state in advance four predictions that the results can refute:
+\begin{enumerate}[label=\textbf{P\arabic*}, leftmargin=3.2em]
+  \item The gain from local weights is significantly positive on fewer than half of the datasets.
+  \item On datasets with a significantly positive gain from local weights, more than half of this gain comes from the 20\% of test points with the largest spread $D(x)$.
+  \item As irrelevant features are added (simulation G2), the gain of local methods in the space $x$ over global stacking drops, while for their versions in the space $z$ it drops by less than half as much.
+  \item When local weights cannot gain anything, the gate does not switch them on significantly more often than in 5\% of cases, also when there is a gain from extrapolation. On no dataset is the gate significantly worse than global stacking.
+\end{enumerate}
+
+% ---------------------------------------------------------------------------
+\section{Literature review}\label{sec:lit}
+
+The review was targeted, not systematic; we checked the closest works in December 2026.
+
+\paragraph{Global combination.} Stacked generalization~\cite{wolpert1992} trains a meta-model on out-of-fold predictions, stacked regressions~\cite{breiman1996} restrict it to one vector of non-negative weights, and the super learner~\cite{vanderlaan2007} guarantees that in large samples the selected combination performs almost as well as the best one considered. Estimated weights often lose to a simple average because of estimation error~\cite{claeskens2016}, which argues for a test before an adaptive method is switched on.
+
+\paragraph{Dynamic selection and routing.} Dynamic ensemble selection (DES) methods, e.g.\ KNORA ($k$-nearest oracles)~\cite{ko2008}, assess the competence of the models in a $k$-NN neighborhood of a point and select or weight the models by their individual accuracy. According to the review~\cite{cruz2018}, defining this neighborhood (the region of competence) is one of the three main components of such methods (implementations: DESlib~\cite{cruz2020}); this is the component we change, by looking for neighborhoods in the space $z$. The upper bound in DES is the ``oracle'', which knows the label and selects a model that is correct at the given point; our $\Drew$ plays a similar role for convex combinations, but it does not use the label and can be bounded from below using data. The Conditional Super Learner (CSL)~\cite{valdes2022} routes each observation to one model, and mixtures of experts~\cite{jacobs1991} learn the weights together with the experts.
+
+\paragraph{Input-dependent weights for fixed models.} Feature-weighted linear stacking (FWLS)~\cite{sill2009} makes the weights linear functions of meta-features, that is, of additional descriptions of the point. Meta-level model trees~\cite{dzeroski2002} partition the space of base-model predictions and fit linear combinations in the leaves. Varying-coefficient models (VCM), e.g.\ \code{lm\_forest} from generalized random forests (GRF)~\cite{athey2019}, with the model predictions as regressors give local linear stacking, and in covariate-dependent stacking (CDST)~\cite{wakayama2024} the weights are a combination of radial basis functions with centers from $k$-means in the feature space. None of these methods constrains the weights, so all of them can go outside the model range. Convex input-dependent weights are given by Bayesian hierarchical stacking (BHS)~\cite{yao2022}, which shrinks them toward fixed weights, and by input adaptive Bayesian model averaging (IA-BMA)~\cite{slavutsky2025}. Tree-based methods for heterogeneous model performance~\cite{zhang2025} and local prediction pools~\cite{oelrich2021} weight the models by their individual losses. Local prediction pools estimate these losses in a space of \emph{pooling variables} that the analyst chooses for each application; this is the idea closest to our competence space (Section~\ref{sec:z}), which is a fixed set of three such variables, the same for every dataset.
+
+\paragraph{Closest work.} Zhou and Lin~\cite{zhoulin2026} study when dynamic combination of regression models pays off after a distribution shift. On a small labeled sample from the new domain they estimate the gain of a convex combination with separate weights in $k$-means regions of the feature space over the best fixed convex combination, and they deploy a candidate combination only when a lower confidence bound of its advantage over the fixed convex combination is positive. We share the question of when local weights pay off, and our gate (Section~\ref{sec:gate}) follows a similar logic, but we do not consider distribution shift. Moreover, their measured gain depends on the chosen partition into regions (a fixed number of regions, hard assignment of points), and ours on the meta-model $\hat g$; their work covers only regression. Their diagnostic deliberately measures only the convex reallocation of weights, but they do not split the advantage of a meta-model exactly into a gain from local weights and a gain from extrapolation.
+
+\paragraph{Gap and contribution.} The methods above show how to compute input-dependent weights, but they do not say how much such weights can gain on a given dataset. Apart from the work of Zhou and Lin, we found no studies that estimate this. Nor did we find a work that identifies the best convex combination with input-dependent weights or splits the advantage of a meta-model exactly into a gain from local weights and a gain from extrapolation. We did not invent local weighting, meta-features or forests for local parameters; we use them as tools. Our contribution is:
+\begin{enumerate}[label=(\arabic*), leftmargin=2.2em]
+  \item Lemma~\ref{lem:clip}: the best such combination is the best possible prediction clipped to the model range; the lemma gives the split of the gain into $\Drew$ and $\Dext$ and a bound on the gain from local weights by the spread of the models (Corollary~\ref{cor:spread});
+  \item a conservative measurement of both gains on test data that needs no partition into regions and approaches the true gains as $\hat g$ improves (Section~\ref{sec:decomp});
+  \item a gate that decides, using only the training data, whether to switch local weights on; its logic is similar to that of the selector of Zhou and Lin~\cite{zhoulin2026}, and since it compares $a$ with the clipped meta-model, it measures only the gain from local weights, not from extrapolation (Section~\ref{sec:gate});
+  \item a comparison of local weights computed in the feature space and in the competence space;
+  \item a tested implementation compatible with scikit-learn.
+\end{enumerate}
+
+% ---------------------------------------------------------------------------
+\section{Method}\label{sec:method}
+
+For each dataset, on the training part we fit several ways of combining the models and use the gate to \emph{decide} whether to switch local weights on; on the test part we \emph{measure} how much they gain. Figure~\ref{fig:pipeline} and the list below show the whole pipeline.
+
+\subsection{The pipeline step by step}\label{sec:pipeline}
+
+\noindent\begin{minipage}{\textwidth}
+\centering
+\begin{tikzpicture}[
+  font=\footnotesize,
+  box/.style={draw=edgegray, rounded corners=3pt, line width=0.6pt, fill=white, align=center, inner sep=3pt, minimum height=0.85cm},
+  mainbox/.style={box, draw=tikzaccent, line width=1.0pt, fill=tikzaccent!10},
+  grp/.style={draw=quietgray, dashed, rounded corners=6pt, line width=0.7pt},
+  dec/.style={diamond, aspect=1.6, draw=tikzaccent, line width=1.0pt, fill=tikzaccent!10, align=center, inner sep=0pt},
+  arr/.style={-{Stealth[length=5pt]}, draw=edgegray, line width=0.7pt},
+  lab/.style={font=\scriptsize, text=quietgray, fill=white, inner sep=1.5pt}
+]
+% row 1: steps 1-3
+\node[box, text width=3.9cm] (b1) at (2.05,0) {\textbf{\nr{1}\ Base models}\\ {\color{quietgray}5 models $\to$ predictions $f$}};
+\node[box, text width=3.6cm] (b2) at (7.8,0) {\textbf{\nr{2}\ Model range}\\ {\color{quietgray}$[\fmin,\fmax]$, spread $D$}};
+\node[box, text width=4.0cm] (b3) at (13.4,0) {\textbf{\nr{3}\ Global stacking}\\ {\color{quietgray}fixed weights $w_0$ $\to$ $a(x)$}};
+% row 2: steps 4-7
+\node[box, text width=3.0cm] (b4) at (1.7,-2.35) {\textbf{\nr{4}\ Meta-model}\\ {\color{quietgray}boosting $\hat g$ on $[x,f]$}};
+\node[mainbox, text width=3.3cm] (b5) at (5.75,-2.35) {\textbf{\nr{5}\ Clipping}\\ $\hat c=\clip(\hat g;\fmin,\fmax)$};
+\node[dec] (b6) at (10.05,-2.35) {\textbf{\nr{6}\ Gate}\\ $\hat c$ significantly\\ better than $a$?};
+\draw[grp] (12.75,-1.25) rectangle (15.55,-3.45);
+\node[anchor=north] at (14.15,-1.28) {\nr{\textbf{7}}\ \textbf{Decision}};
+\node[box, text width=2.3cm, minimum height=0.6cm] (yes) at (14.15,-2.07) {\textbf{\nr{7a}}\ output: $\hat c(x)$};
+\node[box, text width=2.3cm, minimum height=0.6cm] (no) at (14.15,-2.97) {\textbf{\nr{7b}}\ output: $a(x)$};
+% division: recipe / study
+\draw[quietgray, dash pattern=on 2pt off 2pt, line width=0.5pt] (0,-3.95) -- (15.55,-3.95);
+\node[lab, anchor=south west] at (0,-3.92) {recipe: steps 1-7, training part only};
+\node[lab, anchor=north west] at (0,-3.98) {study: steps 8-9};
+% row 3: steps 8-9
+\node[box, text width=7.3cm] (b8) at (3.8,-5.2) {\textbf{\nr{8}\ Explicit local weights} (for comparison)\\ {\color{quietgray}neighborhoods in $x$ or $z$, QP around $w_0$ $\to$ $\hat w(x)$}};
+\node[mainbox, text width=7.2cm] (b9) at (11.775,-5.2) {\textbf{\nr{9}\ Evaluation on test data}\\ $\Grew$, $\Gext$ and comparison of all methods:\\ $a$, $\hat g$, $\hat c$, $\hat w$ and the gate's output};
+% arrows: order of the steps
+\draw[arr] (b1) -- (b2);
+\draw[arr] (b2) -- (b3);
+\draw[arr] (b3.south) -- ++(0,-0.45) -| (b4.north);
+\draw[arr] (b4) -- (b5);
+\draw[arr] (b5) -- (b6);
+\draw[arr] (b6.east) -- node[lab, above, sloped]{yes} (yes.west);
+\draw[arr] (b6.east) -- node[lab, below, sloped]{no} (no.west);
+\draw[arr] (14.15,-3.45) -- (14.15,-4.35) -| (b8.north);
+\draw[arr] (b8) -- (b9);
+\end{tikzpicture}
+\figcaption{The pipeline for one data split. Notation: $a$ - global stacking, $\hat g$ - unconstrained meta-model, $\hat c$ - clipped meta-model, $z$ - three descriptors of a point (Section~\ref{sec:z}), QP - weight optimization, $\hat w(x)$ - explicit local weights, $\Grew$ and $\Gext$ - measured gains from local weights and from extrapolation.}
+\label{fig:pipeline}
+\end{minipage}\par
+\vspace{2pt}
+
+\begin{itemize}[leftmargin=2.2em, labelwidth=1.8em, labelsep=0.4em, align=left]
+  \item[\stepnum{1}] \textbf{Base models.} On the training part we fit $M=5$ models of different types, because local weights make sense only when the models make errors in different places: ridge regression (logistic regression with an $L_2$ penalty in classification), $k$ nearest neighbors, a random forest, histogram gradient boosting and a small multilayer perceptron (Section~\ref{sec:protocol}). For the training points we take out-of-fold (OOF) predictions from ordinary 5-fold cross-validation: each fold is predicted by models trained on the other four folds. The test points are predicted by models refit on the whole training part. We compute these predictions once and reuse them in all methods.
+  \item[\stepnum{2}] \textbf{Model range.} For each point we compute the smallest and the largest prediction, $\fmin(x)$ and $\fmax(x)$, and the spread $D(x)$.
+  \item[\stepnum{3}] \textbf{Global stacking.} One weight vector $w_0$, fitted on the OOF predictions, gives $a(x)=w_0^\top f(x)$; this is the main baseline.
+  \item[\stepnum{4}] \textbf{Meta-model.} Gradient boosting $\hat g$ learns to predict $y$ from the features $x$ and the model predictions $f(x)$ (in scikit-learn this is stacking with the \code{passthrough} option). It is unconstrained, so it can go outside the model range; it approximates the best possible prediction $m(x)$.
+  \item[\stepnum{5}] \textbf{Clipping.} $\hat c(x)=\clip(\hat g(x);\fmin(x),\fmax(x))$: when $\hat g$ goes outside the range, we take the nearer end of the range (the predictions from steps 3 and 8 always lie in the range). Clipping does not increase distances between numbers, so $|\hat c(x)-c(x)|\le|\hat g(x)-m(x)|$: the \emph{clipped meta-model} $\hat c$ approximates the best local weighting $c$ at least as well as $\hat g$ approximates $m$. The prediction $\hat c$ itself lies in the range, so it is also a local weighting, only with weights that are not given explicitly.
+  \item[\stepnum{6}] \textbf{Gate.} Using only the training part, we repeat steps 3-5 in a 5-fold split and use a $t$-test to check whether $\hat c$ is significantly better than $a$ on points that neither of them has seen. This is the only place where the pipeline chooses one of two paths.
+  \item[\stepnum{7}] \textbf{Decision.} If the gate shows a gain, the final method returns $\hat c(x)$ (7a); otherwise it returns global stacking $a(x)$ (7b). Steps 1-7 are our practical recipe; they do not use the test data.
+  \item[\stepnum{8}] \textbf{Explicit local weights.} These are comparison methods for RQ2 and RQ3; the recipe does not use them. For a point $x$ we take a neighborhood of similar training points (\mbox{$k$-NN} or the competence forest) in the feature space or in the competence space $z$, and choose weights $\hat w(x)$ that minimize the error of the combination in this neighborhood, with a penalty for moving away from $w_0$ (Sections~\ref{sec:z}-\ref{sec:forest}).
+  \item[\stepnum{9}] \textbf{Evaluation on test data.} For each method we compute the mean loss $L$ on the test points. The measured gain from local weights is $\Grew=L(a)-L(\hat c)$, and the gain from extrapolation is $\Gext=L(\hat c)-L(\hat g)$ (RQ1). We compare all methods, including the one chosen in step~7 (RQ3), and check where the gain lies (RQ2); we evaluate $a$, $\hat c$ and $\hat g$ regardless of the gate's decision, because they are needed to measure the gains.
+\end{itemize}
+We run the whole pipeline in order, from step~1 to step~9.
+
+\subsection{Measuring the gains (steps 4, 5 and 9)}\label{sec:decomp}
+
+The meta-model $\hat g$ is gradient boosting trained on $[x_i,f_i]$ with the squared loss in regression and the log loss in classification (then $\hat g$ returns a probability). The gains from step~9 add up to the whole advantage of the meta-model over global stacking: $\Grew+\Gext=L(a)-L(\hat g)$. Both estimates are conservative: with the training data fixed, their expected values do not exceed $\Drew$ and $\Dext$. For $\Grew$ this follows directly from the lemma ($\hat c$ lies in the model range, so $R(\hat c)\ge R(c)$), and for $\Gext$ from a simple calculation in Appendix~\ref{app:proofs}. At the same time, they are unbiased for the gains that these particular trained models achieve. A negative $\Gext$ means that clipping improves $\hat g$, that is, it acts as regularization.
+
+To compare gains across datasets, we divide them by the loss $L_0$ of a constant prediction (the mean of $y$ or the class frequency in the training data). The normalized gain $\tilde G=G/L_0$ is the increase in $R^2$ in regression and the increase in the Brier skill score in classification; unlike the relative decrease in loss, it does not blow up when the models are almost error-free.
+
+\subsection{The gate and the decision (steps 6 and 7)}\label{sec:gate}
+
+The gate uses only the training part, which we split into $K=5$ folds. For fold $k$ we fit global stacking $a^{(-k)}$ and the meta-model $\hat g^{(-k)}$ on the other folds, clip the meta-model to $\hat c^{(-k)}$, and for each point $i$ in fold $k$ we record the loss difference
+\[
+d_i=\big(y_i-a^{(-k)}(x_i)\big)^2-\big(y_i-\hat c^{(-k)}(x_i)\big)^2 .
+\]
+A positive $d_i$ means that the clipped meta-model was better at point $i$. A one-sided $t$-test checks the hypothesis $H_0:\E[d]\le0$, that is, that $\hat c$ is not better than $a$ on new data. We draw the split into folds $S=3$ times and combine the three $p$-values $p_s$ by the formula $p=\min\big(1,\,2\cdot\mathrm{median}_s\,p_s\big)$, which keeps the level of the test despite the dependence between the repetitions~\cite{meinshausen2009}. If $p<0.05$, the final method returns $\hat c$ (step~7a), and otherwise $a$ (step~7b).
+
+The gate does not test directly whether $\Drew>0$, but whether $\hat c$ is better than $a$ on new data. Since $\hat c^{(-k)}$ lies in the model range, in expectation $d_i$ does not exceed the gain from local weights (relative to $a^{(-k)}$), so rejecting $H_0$ also shows that local weights can improve on global stacking. When this gain is small, $\hat c$ can be worse than $a$ because of the estimation error of $\hat g$, and the gate stays with $a$. The differences $d_i$ are dependent (points of one fold share the same fitted models, and the models of different folds were trained on partly the same data), so the $t$-test may reject $H_0$ too often. Settings without a gain from local weights, such as G1 with $h=0$, check the decisions of the gate but not the level of the test: there $\hat c$ is usually worse than $a$, so $\E[d]<0$. We therefore check the level in G1 (Section~\ref{sec:synthetic}) and on the real datasets with an \textbf{A/A test}, in which $\E[d]=0$ exactly: we replace $a$ by a second clipped meta-model that differs from the first only in the random seed of its early-stopping split. If the A/A test rejects $H_0$ significantly more often than in 5\% of runs, we will use the variance with the Nadeau-Bengio correction~\cite{nadeau2003}.
+
+\subsection{The competence space (step 8)}\label{sec:z}
+
+With many features, the nearest neighbors in the feature space no longer correspond to regions in which the quality of the models changes (the curse of dimensionality). We therefore describe each point by three numbers whose computation does not require $y$:
+\begin{enumerate}
+  \item the \textbf{spread} $D(x)$, which by Corollary~\ref{cor:spread} bounds the possible gain;
+  \item the \textbf{prediction level} $a(x)$: tree-based models do not go beyond the range of $y$ values in the training data, while linear models do, so the quality of the models changes at extreme values of $a(x)$;
+  \item the \textbf{atypicality} $\nu(x)$, the mean distance to the 10 nearest training points in the feature space (for a training point, excluding the point itself): $k$-NN and forests work worse in sparse regions, while a linear model loses less there.
+\end{enumerate}
+We replace each number by its percentile in the training data, so $z(x)\in[0,1]^3$ has the same scale on every dataset. We call the space of vectors $z$ the \emph{competence space}, because its axes describe conditions that may determine which model is better; in three dimensions, neighborhoods are meaningful. Atypicality, however, is computed in the full feature space, so it too may suffer when there are many irrelevant features; we measure this in simulation G2.
+
+\subsection{Local weights from a neighborhood (step 8)}\label{sec:qp}
+
+All methods with explicit local weights solve the same small optimization problem (a quadratic program, QP) at a point $x$: they look for weights that minimize the error of the combination in the neighborhood of the point, with a penalty of strength $\lambda$ for moving away from the global weights:
+\[
+\hat w(x)=\argmin_{w\in\simplex}\ w^\top\hat Q(x)\,w+\lambda\lVert w-w_0\rVert_2^2,\qquad \hat Q(x)=\sum_i\alpha_i(x)\,e_ie_i^\top,\qquad \hat y(x)=\hat w(x)^\top f(x).
+\]
+Here $e_i=y_i\mathbf 1-f_i$ is the vector of model errors at training point $i$ ($\mathbf 1$ is the vector of ones), and $\alpha_i(x)\ge0$ with $\sum_i\alpha_i(x)=1$ are the neighborhood weights, for example $1/k$ for the $k$ nearest neighbors. For weights in $\simplex$ we have $w^\top e_i=y_i-w^\top f_i$, so the first term is the weighted mean squared error of the combination in the neighborhood, and $\lambda=\infty$ gives back global stacking. With $M=5$ we solve the problem exactly: for each of the 31 non-empty subsets of models we solve a small system of equations given by the optimality (Karush-Kuhn-Tucker, KKT) conditions and choose the subset for which all these conditions hold. We define the neighborhoods in two ways: \textbf{$k$-NN-QP} takes the $k$ nearest training points in the feature space or in $z$, and the \textbf{competence forest} computes $\alpha_i(x)$ as described below. We compare the methods through their predictions and losses, not through their weights, because with three or more models the same prediction usually comes from infinitely many weight vectors; weight maps in $z$ are only an illustration.
+
+\subsection{The competence forest (step 8)}\label{sec:forest}
+
+The competence forest looks for neighborhoods in which the best mix of models is similar. An ordinary regression forest groups points with a similar response; as the response we give it the vector $\rho_i\in\R^{M-1}$, which says in which direction observation $i$ moves the global weights (formulas in Appendix~\ref{app:forest}). This is a simplified version of the idea in GRF~\cite{athey2019}: there such vectors are recomputed in every tree node, while we compute them once, on the whole training part, and fit an ordinary multi-output regression forest from scikit-learn. A forest fitted to $\rho_i$ thus splits the data where the best mix changes. The neighborhood weight $\alpha_i(x)$ is the average over all trees of the forest of $\mathbf 1\{x_i\in L_b(x)\}/|L_b(x)|$, where $L_b(x)$ is the set of training points in the same leaf of tree $b$ as $x$ and $|L_b(x)|$ is their number. The split variables are the features $x$ (variant \textbf{forest-$x$}) or $[x,z]$ (\textbf{forest-$xz$}). How often forest-$xz$ splits on $z$ is reported only as a hint; whether $z$ helps is decided by comparing forest-$xz$ with forest-$x$ (RQ2).
+
+\subsection{Implementation, tests and compute budget}\label{sec:impl}
+
+We write the code in Python (NumPy, scikit-learn) as estimators that follow the scikit-learn interface; we download the data with the \code{openml} package and compute the statistics with scipy, statsmodels and autorank. The most expensive parts are the base models (24 datasets $\times$ 10 splits $\times$ 5 models $\times$ 6 fits, about 7200 fits, on at most 8000 rows) and about 4800 competence forests of 200 trees (20 per split: for each of the two variants, 9 for tuning and 1 final); we estimate the total at one day of computation on 8 cores. Automated tests compare the QP solver with cvxpy on random data, check numerically the lemma and Corollary~\ref{cor:spread}, the identity $\Grew+\Gext=L(a)-L(\hat g)$ and the vectors $\rho_i$ (through the change in $\hat\theta$ after removing an observation), and check that permuting the labels of the outer test part does not change any fitted object (no leakage). Each experiment runs with a single command and fixed seeds.
+
+% ---------------------------------------------------------------------------
+\section{Experimental plan}
+
+All comparisons are paired: the methods use the same data splits, seeds and stored base-model predictions. We will justify any deviation from this plan in the report.
+
+\subsection{Compared methods and controls}
+
+\noindent\begin{minipage}{\textwidth}
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.4cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{5.6cm}@{}}
+\toprule
+\textbf{Method} & \textbf{Role} & \textbf{Tuning (grid)}\\
+\midrule
+Best single model & lower baseline & chosen by OOF loss\\
+Equal weights & simple average & none\\
+Global stacking & \textbf{main baseline}; $a$ & none (QP on the simplex)\\
+Meta-model & can go outside the model range; $\hat g$ & gradient boosting, as the base model\\
+Clipped meta-model & approximates the best local weights; $\hat c$ & as the meta-model\\
+$k$-NN-QP in $x$ & classic local weighting & $k\in\{50,100,200\}\times\lambda$\\
+$k$-NN-QP in $z$ & the same in the competence space & as above\\
+Forest-$x$, forest-$xz$ & competence forest on $x$ or on $[x,z]$ & min.\ leaf size $\{20,50,100\}\times\lambda$\\
+\textbf{Gate} & \textbf{practical recipe}: $\hat c$ or $a$ & fixed: level 0.05, $K=5$, $S=3$\\
+\bottomrule
+\end{tabularx}
+\tabcaption{Compared methods (10, counting both forest variants) and their tuning grids; $\lambda\in\{0.01,\,0.1,\,1,\,\infty\}$. All methods from the clipped meta-model down give predictions in the model range, so they are local convex weightings.}
+\label{tab:methods}
+\end{minipage}\par
+
+We tune the combination methods by 3-fold cross-validation on the OOF predictions, choosing among at most 12 configurations. The penalty strength $\lambda$ is given relative to the mean squared error of the base models (the mean of the diagonal of the matrix $\hat Q$ computed on all training points); the value $\lambda=\infty$ in every grid means global stacking, so tuning itself can switch locality off. The competence forest has 200 trees, bootstrap samples of half the data size and, as in GRF, $\min(\lceil\sqrt p\,\rceil+20,\,p)$ variables drawn at each split ($p$ is the number of split variables). One forest per leaf size is enough, because $\lambda$ acts only in the QP.
+
+For the forest-$xz$ variant we compute two controls without refitting the forest. In the \textbf{shuffled errors} control we permute the error vectors $e_i$ among the training points before computing $\hat Q(x)$: the neighborhoods and the penalty stay, but the information about where each model is good is lost. In the \textbf{diagonal only} control we keep only the diagonal of $\hat Q(x)$, that is, the local errors of each model without information on whether the models make errors together; this is how DES methods and the method of Zhang et al.~\cite{zhang2025} assess the models.
+
+\subsection{Simulation study}\label{sec:synthetic}
+
+Two generators produce data for which we know the true values of the gains; we measure the results on $10^4$ independent test points.
+
+\paragraph{G1: simulated experts.} Features $x\sim U[-1,1]^{2+d_{\text{noise}}}$ (only $x_1$ and $x_2$ matter; the other $d_{\text{noise}}$ features are noise), response $y=m(x)+\varepsilon$ with $m(x)=\sin(\pi x_1)+x_2$ and $\varepsilon\sim N(0,0.5^2)$. Let $s(x)=\operatorname{sign}(x_1)$, $u(x)=\mathbf 1\{x_2>0\}$ and $\delta=0.5$. Three experts ($M=3$) are not trained; instead they have prescribed systematic errors:
+\[
+f_j=m+(1-u)\,b_j+\tau u,\qquad b_1=\delta(1+h\,s),\quad b_2=-\delta(1-h\,s),\quad b_3=1.5\,\delta .
+\]
+Where $u=1$, the experts agree and all of them are off by $\tau$ (a gain only from extrapolation); where $u=0$, they disagree. With $h=0$, the mix $(\tfrac12,\tfrac12,0)$ gives exactly $m$ there, so these fixed weights give $c(x)$ everywhere and $\Drew=0$, also with $\tau=1$. Where $u=1$, the spread is zero, so $\hat c=a$ and these points add nothing to $\Grew$; $\tau=1$ checks how well $\Gext$ measures $\Dext$. With $h>0$, the best mixes for $x_1<0$ and $x_1>0$ differ. For the best fixed weights, $\Drew$ is 1.0 percentage point of $R^2$ for $h=0.5$ and 3.6 points for $h=1$, and $\Dext$ for $\tau=1$ is about 46 points (calculations in Appendix~\ref{app:g1}). Factors: $n\in\{500,2000\}$, $d_{\text{noise}}\in\{0,20\}$, $h\in\{0,\,0.5,\,1\}$, $\tau\in\{0,1\}$; 500 repetitions for $h=0$ (false alarms of the gate and the A/A test) and 100 in the other settings. Methods: global stacking, both meta-models and the gate.
+
+\paragraph{G2: trained models.} Features $x\sim N(0,I_{2+d_{\text{noise}}})$ give a dense center and sparse tails; $m(x)=x_1+x_2+h\,\mathbf 1\{x_1>0\}\,3\sin(2x_1)\,x_2$ and $\varepsilon\sim N(0,0.5^2)$. We fit the base models as on real data; their quality depends on the region of the feature space (a linear relation for $x_1\le0$, an interaction for $x_1>0$) and on the density of the data (tails). Factors: $n\in\{1000,4000\}$, $d_{\text{noise}}\in\{0,20\}$, $h\in\{0,1\}$, 10 repetitions, all methods from Table~\ref{tab:methods}. In G1 and G2 we compute the true $\Drew$ (for the fitted $a$), $\Dext$ and the pointwise gain $\gamma(x)$ on the test points.
+
+\subsection{Real datasets and preprocessing}\label{sec:data}
+
+We select the datasets by a rule fixed before running any combination method: regression tasks from OpenML-CTR23~\cite{fischer2023} and two-class tasks from OpenML-CC18~\cite{bischl2021}, with at least 1000 rows and at most 100 features before encoding. From families of nearly identical datasets we take the one with the lowest task ID: \code{white\_wine} instead of \code{red\_wine}, and \code{pc4} instead of \code{pc3}, \code{jm1}, \code{kc1} and \code{pc1} (NASA software defect datasets). The rule is met by 28 regression and 16 classification tasks; we take the first 12 of each type by task ID (Table~\ref{tab:datasets} in Appendix~\ref{app:data}). We randomly subsample datasets with more than 10\,000 rows to 10\,000 rows with a fixed seed (in classification, keeping the class proportions). Preprocessing is fitted inside each training part: imputation of missing values (median or most frequent value), standardization of numerical features, one-hot encoding with rare categories merged (up to 20 categories per feature), removal of empty and constant columns, and, in regression, standardization of $y$.
+
+\subsection{Validation protocol and base-model tuning}\label{sec:protocol}
+
+We split each dataset by 5-fold outer cross-validation repeated twice (seeds 0 and 1), which gives 10 outer splits into a training part and a test part; in classification the splits keep the class proportions. For each split we run the whole pipeline from Section~\ref{sec:pipeline}: the combination methods are fitted and tuned only on the training part, with OOF predictions, and each method is evaluated once on the outer test part. We tune the base models lightly, because we study how they are combined: the linear model (\code{RidgeCV} with 13 penalty values from $10^{-3}$ to $10^{3}$, or \code{LogisticRegressionCV} with 10 values of $C$) and $k$-NN ($k\in\{5,15,50\}$, 3-fold cross-validation) choose their hyperparameter inside each fit, while the random forest (300 trees), gradient boosting (learning rate 0.1, up to 500 iterations) and the perceptron (two layers of 64 neurons) have fixed settings; the last two use early stopping.
+
+\subsection{Metrics}
+
+The main metrics are the mean squared error (on standardized $y$) and the Brier score on the outer test parts and, for comparisons across datasets, the normalized gain $\tilde G$ relative to global stacking (Section~\ref{sec:decomp}). We also report $\tilde G_{\mathrm{rew}}$ and $\tilde G_{\mathrm{ext}}$, the share of the gain $\Grew$ that falls on the 20\% of test points with the largest $D(x)$, the share of splits on $z$ in the forest-$xz$ variant, the effective number of models $1/\sum_jw_j^2$ for the methods with explicit weights, the gate's decisions and $p$-values, the rejection rate of the A/A test and the training time; in classification also log loss and ROC AUC. In the simulations we add the true $\Drew$ and $\Dext$, the share of $\Drew$ captured by each method and the rate at which the gate switches local weights on.
+
+\subsection{Aggregation and statistical analysis}
+
+The unit of analysis is the dataset: we average the results over the 10 outer splits and report the mean and the standard deviation. Tests use the significance level 0.05, and within each family of comparisons described below we apply the Holm correction~\cite{holm1979} for multiple testing.
+\begin{itemize}
+  \item \textbf{RQ1 (main analysis, fixed in advance):} a two-sided Wilcoxon signed-rank test for $\tilde G_{\mathrm{rew}}$ on the 24 datasets and the median with a bootstrap 95\% confidence interval, also separately for regression and classification. On each dataset we test whether $\Grew>0$ and whether $\Gext>0$ with a $t$-test with the Nadeau-Bengio correction~\cite{nadeau2003} and with the Holm correction over the 24 datasets; the number of datasets with a significantly positive $\Grew$ tests P1, but these tests have little power, so the main result is the median.
+  \item \textbf{RQ2:} the share of the gain that falls on the 20\% of points with the largest $D(x)$, on the datasets with a significantly positive $\Grew$: a one-sided Wilcoxon test against 0.5 (P2) and the median with a bootstrap interval; we do not test against 0.2 (no concentration), because Corollary~\ref{cor:spread} already implies some concentration. With fewer than five such datasets this test cannot give a significant result, so we then assess P2 descriptively and in G2. We compare $k$-NN-QP in $z$ with its version in $x$, and forest-$xz$ with forest-$x$, using the Wilcoxon test (Holm over these two comparisons); for P3 we check in G2 ($h=1$, one-sided Wilcoxon test over the repetitions) whether, for the version in $z$, the drop of the normalized gain caused by 20 irrelevant features is less than half of the drop for the version in $x$.
+  \item \textbf{RQ3:} an overview with the Friedman test for the 10 methods and a critical difference diagram (Nemenyi test~\cite{demsar2006}), and pairwise comparisons fixed in advance, with the Wilcoxon test~\cite{benavoli2016}: each of the four methods with explicit weights versus the clipped meta-model, forest-$xz$ versus both controls, and the gate versus global stacking. The ``do no harm'' criterion (P4): on no dataset is the gate significantly worse than global stacking (Nadeau-Bengio test, Holm correction). This test has little power, so we also report the gate's worst normalized result and, on each dataset, the one-sided upper 95\% confidence bound for its normalized loss increase (the largest harm that the data do not exclude). We cross-tabulate the gate's decisions (switched on in most of the 10 splits) with the significance of $\Grew$ in a $2\times2$ table, and in G1 we report the switch-on rates with Clopper-Pearson intervals.
+\end{itemize}
+We report a non-significant result as absence of evidence, not as evidence of equivalence.
+
+% ---------------------------------------------------------------------------
+\section{Scope and timeline}\label{sec:plan}
+
+The \textbf{project core} is the pipeline with the base models on 24 datasets, the measurement of the gains and the gate (RQ1), simulation G1, the $k$-NN-QP method in the spaces $x$ and $z$, and the competence forest with the controls and simulation G2 (RQ2 and RQ3). If time runs short, we first drop the extensions and then restrict RQ3 to the $k$-NN-QP method; RQ1 with simulation G1 alone already answers the question in the title. Table~\ref{tab:schedule} gives the timeline.
+
+\paragraph{Extensions (after the core, in order of priority).} \textbf{E1 - transferring competence maps between datasets.} The descriptors $z$ do not depend on what the features mean, so the dependence of the models' relative error on $z$ can be learned on other datasets and used on a new one (only if the methods in $z$ capture at least half of the gain of the clipped meta-model). \textbf{E2 - more datasets for RQ1:} base models, gain measurement and the gate (without the local methods) on all 44 qualifying tasks. \textbf{E3 - methods from the literature and the full forest:} weights in $k$-means regions of the feature space, as in Zhou and Lin~\cite{zhoulin2026}, KNORA-U and KNORA-E from DESlib (classification), the forest of Zhang et al.~\cite{zhang2025}, and the competence forest with $\rho_i$ computed in every node and with honest trees, as in GRF.
+
+\noindent\begin{minipage}{\textwidth}
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{2.3cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{4.3cm}@{}}
+\toprule
+\textbf{Period} & \textbf{Work} & \textbf{Outcome}\\
+\midrule
+Dec 1-8 & Final plan with the fixed list of 24 datasets (Appendix~\ref{app:data}) & plan on LeON (Dec 8)\\
+Dec 9-14 & Base models, stacking, meta-model, gain measurement; QP solver, space $z$, $k$-NN-QP & predictions for 24 datasets; first $\Grew$, $\Gext$\\
+Dec 15-21 & Gate and G1 (level and power of the gate); competence forest, controls and G2 & gate calibration; local methods\\
+Dec 22 & \textbf{Checkpoint} & RQ1 and the gate; preliminary RQ2\\
+Dec 23 - Jan 4 & Full runs of all methods on 24 datasets and in G2 (in the background); bug fixes & complete raw results\\
+Jan 5-11 & Analysis of RQ1-RQ3, tables and plots; E1 or E2 if the core is ready & results for the report\\
+Jan 12-18 & Report and slides; reproducing the results from a clean copy of the code & report and presentation\\
+Jan 19 & \textbf{Presentation} & -\\
+\bottomrule
+\end{tabularx}
+\tabcaption{Approximate weekly timeline.}
+\label{tab:schedule}
+\end{minipage}\par
+
+% ---------------------------------------------------------------------------
+\section{Risks and mitigation}
+
+Table~\ref{tab:risks} lists the main risks of the project and how we limit them.
+
+\noindent\begin{minipage}{\textwidth}
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{4.9cm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Risk} & \textbf{Mitigation}\\
+\midrule
+
+The measurement depends on the quality of $\hat g$ & The estimates are conservative (Section~\ref{sec:decomp}); we measure the bias in G1 and G2\\
+The gate switches the weights on too often & A/A test and $h=0$ in G1; if needed, the Nadeau-Bengio correction\\
+The descriptors $z$ are poorly chosen & The methods in $x$ remain, and forest-$xz$ itself chooses between $x$ and $z$\\
+Lack of time, long computations & Base predictions computed once; first RQ1 results by December 14; fallback cap of 5000 rows\\
+Data leakage & Only OOF predictions; label-permutation test (Section~\ref{sec:impl})\\
+The lemma is seen as obvious & The contribution is turning the lemma into a measurement and a test\\
+\bottomrule
+\end{tabularx}
+\tabcaption{Main risks and how we limit them.}
+\label{tab:risks}
+\end{minipage}\par
+
+% ---------------------------------------------------------------------------
+\section{Use of AI tools}
+
+We chose the topic ourselves. After a consultation on the topic, we used the Claude model (Anthropic) mainly to find a clear gap in this area that we can work on. Claude found all 27 sources cited in this plan, which we needed to identify the gap and to confirm that our approach is new. It also helped us to structure the lemma and the whole approach, wrote and edited the text based on our descriptions, and did all of the formatting. We checked the whole content and take responsibility for it. We will also use AI for parts of the implementation, for debugging and for editing the report; in line with the course rules, the final report will state which parts of the plan, code and report were produced with the help of AI.
+
+% ---------------------------------------------------------------------------
+{\small
+\setlength{\bibsep}{3pt plus 1pt}
+\begin{thebibliography}{99}
+\bibitem{breiman1996} Breiman, L. (1996). Stacked regressions. \emph{Machine Learning}, 24(1), 49-64.
+\bibitem{krogh1995} Krogh, A., \& Vedelsby, J. (1995). Neural network ensembles, cross validation, and active learning. \emph{Advances in Neural Information Processing Systems 7}, 231-238.
+\bibitem{wood2023} Wood, D., Mu, T., Webb, A.~M., Reeve, H.~W.~J., Luján, M., \& Brown, G. (2023). A unified theory of diversity in ensemble learning. \emph{Journal of Machine Learning Research}, 24(359), 1-49.
+\bibitem{wolpert1992} Wolpert, D.~H. (1992). Stacked generalization. \emph{Neural Networks}, 5(2), 241-259.
+\bibitem{vanderlaan2007} van der Laan, M.~J., Polley, E.~C., \& Hubbard, A.~E. (2007). Super learner. \emph{Statistical Applications in Genetics and Molecular Biology}, 6(1), Article~25.
+\bibitem{claeskens2016} Claeskens, G., Magnus, J.~R., Vasnev, A.~L., \& Wang, W. (2016). The forecast combination puzzle: A simple theoretical explanation. \emph{International Journal of Forecasting}, 32(3), 754-762.
+\bibitem{ko2008} Ko, A.~H.~R., Sabourin, R., \& Britto, A.~S. (2008). From dynamic classifier selection to dynamic ensemble selection. \emph{Pattern Recognition}, 41(5), 1718-1731.
+\bibitem{cruz2018} Cruz, R.~M.~O., Sabourin, R., \& Cavalcanti, G.~D.~C. (2018). Dynamic classifier selection: Recent advances and perspectives. \emph{Information Fusion}, 41, 195-216.
+\bibitem{cruz2020} Cruz, R.~M.~O., Hafemann, L.~G., Sabourin, R., \& Cavalcanti, G.~D.~C. (2020). DESlib: A dynamic ensemble selection library in Python. \emph{Journal of Machine Learning Research}, 21(8), 1-5.
+\bibitem{valdes2022} Valdes, G., Interian, Y., Gennatas, E., \& van der Laan, M.~J. (2022). The conditional super learner. \emph{IEEE Transactions on Pattern Analysis and Machine Intelligence}, 44(12), 10236-10243.
+\bibitem{jacobs1991} Jacobs, R.~A., Jordan, M.~I., Nowlan, S.~J., \& Hinton, G.~E. (1991). Adaptive mixtures of local experts. \emph{Neural Computation}, 3(1), 79-87.
+\bibitem{sill2009} Sill, J., Takács, G., Mackey, L., \& Lin, D. (2009). Feature-weighted linear stacking. \href{https://arxiv.org/abs/0911.0460}{arXiv:0911.0460}.
+\bibitem{dzeroski2002} Džeroski, S., \& Ženko, B. (2002). Stacking with multi-response model trees. In: \emph{Multiple Classifier Systems (MCS 2002)}, LNCS 2364, 201-211. Springer.
+\bibitem{athey2019} Athey, S., Tibshirani, J., \& Wager, S. (2019). Generalized random forests. \emph{Annals of Statistics}, 47(2), 1148-1178.
+\bibitem{wakayama2024} Wakayama, T., \& Sugasawa, S. (2024). Ensemble prediction via covariate-dependent stacking. \href{https://arxiv.org/abs/2408.09755}{arXiv:2408.09755}.
+\bibitem{yao2022} Yao, Y., Pirš, G., Vehtari, A., \& Gelman, A. (2022). Bayesian hierarchical stacking: Some models are (somewhere) useful. \emph{Bayesian Analysis}, 17(4), 1043-1071.
+\bibitem{slavutsky2025} Slavutsky, Y., Salazar, S., \& Blei, D.~M. (2025). Input adaptive Bayesian model averaging. \href{https://arxiv.org/abs/2510.22054}{arXiv:2510.22054}.
+\bibitem{zhang2025} Zhang, R., Gatsonis, C., \& Steingrimsson, J. (2025). Tree-based methods for estimating heterogeneous model performance and model combining. \href{https://arxiv.org/abs/2506.01905}{arXiv:2506.01905}.
+\bibitem{oelrich2021} Oelrich, O., Villani, M., \& Ankargren, S. (2021). Local prediction pools. \href{https://arxiv.org/abs/2112.09073}{arXiv:2112.09073}.
+\bibitem{zhoulin2026} Zhou, T., \& Lin, R. (2026). When does dynamic ensembling pay off? Diagnosing regionwise gains in regression under distribution shift. \href{https://arxiv.org/abs/2608.18330}{arXiv:2608.18330}.
+\bibitem{meinshausen2009} Meinshausen, N., Meier, L., \& Bühlmann, P. (2009). P-values for high-dimensional regression. \emph{Journal of the American Statistical Association}, 104(488), 1671-1681.
+\bibitem{nadeau2003} Nadeau, C., \& Bengio, Y. (2003). Inference for the generalization error. \emph{Machine Learning}, 52(3), 239-281.
+\bibitem{fischer2023} Fischer, S.~F., Harutyunyan, L., Feurer, M., \& Bischl, B. (2023). OpenML-CTR23: A curated tabular regression benchmarking suite. \emph{AutoML Conference 2023, Workshop Track}.
+\bibitem{bischl2021} Bischl, B., Casalicchio, G., Feurer, M., et al.\ (2021). OpenML benchmarking suites. \emph{NeurIPS 2021 Datasets and Benchmarks Track}.
+\bibitem{holm1979} Holm, S. (1979). A simple sequentially rejective multiple test procedure. \emph{Scandinavian Journal of Statistics}, 6(2), 65-70.
+\bibitem{demsar2006} Demšar, J. (2006). Statistical comparisons of classifiers over multiple data sets. \emph{Journal of Machine Learning Research}, 7, 1-30.
+\bibitem{benavoli2016} Benavoli, A., Corani, G., \& Mangili, F. (2016). Should we really use post-hoc tests based on mean-ranks? \emph{Journal of Machine Learning Research}, 17(5), 1-10.
+\end{thebibliography}
+}
+
+% ---------------------------------------------------------------------------
+\clearpage
+\appendix
+\section{Proofs and calculations}\label{app:proofs}
+
+\begin{proof}[Proof of Corollary~\ref{cor:spread}]
+Since $R(g)=\E[\Var(Y\mid X)]+\E[(m(X)-g(X))^2]$ for every prediction $g$, we have $\Drew=R(a)-R(c)=\E[\gamma(X)]$. The numbers $a(x)$ and $c(x)$ lie in the range of length $D(x)$, and $c(x)$ is the point of the range nearest to $m(x)$, so $\gamma(x)\ge0$. When $m(x)$ lies in the range, $c(x)=m(x)$ and $\gamma(x)=(m(x)-a(x))^2\le D(x)^2$. When $m(x)>\fmax(x)$, we have $c(x)=\fmax(x)$; let $p=m(x)-\fmax(x)$, the distance of $m(x)$ from the range, and $q=\fmax(x)-a(x)\in[0,D(x)]$. Then $\gamma(x)=(p+q)^2-p^2=q(q+2p)\le D(x)\big(D(x)+2p\big)$. The case $m(x)<\fmin(x)$ is symmetric.
+\end{proof}
+
+\begin{proof}[Proof that the estimates in Section~\ref{sec:decomp} are conservative]
+With the training data fixed, the expected values of $\Grew$ and $\Gext$ over the draw of the test points are $R(a)-R(\hat c)$ and $R(\hat c)-R(\hat g)$. The prediction $\hat c$ lies in the model range, so it is a convex combination with weights that depend on $x$, and by the lemma $R(\hat c)\ge R(c)$; hence $R(a)-R(\hat c)\le R(a)-R(c)=\Drew$. Since $R(g)=\E[\Var(Y\mid X)]+\E[(m(X)-g(X))^2]$ for every prediction $g$ and $\Dext=\E[(m(X)-c(X))^2]$, for $\Gext$ it suffices to show the inequality $(m-\hat c)^2-(m-\hat g)^2\le(m-c)^2$ at every point. When $\hat g$ lies in the range, $\hat c=\hat g$ and the left-hand side is zero. When $\hat g$ and $m$ lie outside the range on the same side, $\hat c=c$, so the left-hand side does not exceed $(m-c)^2$. In the remaining cases $\hat c$ lies between $m$ and $\hat g$, so the left-hand side is negative.
+\end{proof}
+
+\paragraph{The vectors \texorpdfstring{$\rho_i$}{rho} of the competence forest (Section~\ref{sec:forest}).}\label{app:forest} We write the weights as a deviation from the global weights, $w=w_0+B\theta$. The columns of the matrix $B\in\R^{M\times(M-1)}$ are orthonormal and the entries of each column sum to zero, so the weights always sum to one (we ignore non-negativity, because the $\rho_i$ serve only to choose the splits). The error of such a combination at point $i$ is $r_i-\theta^\top t_i$, where $t_i=B^\top f_i$ and $r_i=y_i-w_0^\top f_i$ is the error of global stacking. The best deviation $\hat\theta$ (ridge regression of $r_i$ on $t_i$ with a small penalty $\lambda_s$; $I$ is the identity matrix) and the vectors $\rho_i$ are
+\[
+A=\frac1n\sum_i t_it_i^\top+\lambda_sI,\qquad \hat\theta=A^{-1}\frac1n\sum_i t_ir_i,\qquad \rho_i=A^{-1}\big(t_i(r_i-\hat\theta^\top t_i)-\lambda_s\hat\theta\big)\in\R^{M-1}.
+\]
+Removing observation $i$ changes $\hat\theta$ by about $-\rho_i/n$, so $\rho_i$ says in which direction this observation pulls the weights; the full basis $B$ also makes it possible to notice a model whose global weight is zero. The parameter $\lambda_s$ is 0.01 times the mean of the diagonal of the matrix $\frac1n\sum_it_it_i^\top$.
+
+\paragraph{True gains in simulation G1 (Section~\ref{sec:synthetic}).}\label{app:g1} We express the gains in points of $R^2$, that is, we divide them by $\Var(Y)=\tfrac12+\tfrac13+\tfrac14\approx1.083$ (the variances of $\sin(\pi x_1)$, $x_2$ and the noise). Where $u=1$ (half of the points), all experts predict $m+\tau$, so $c=m+\tau$ and any weights have the error $\tau$; hence $\Dext=\tfrac12\tau^2/\Var(Y)\approx0.46$ for $\tau=1$. Where $u=0$, for $h\le1$ we have $f_2\le m\le f_1$, so $c=m$, and fixed weights $w$ have the error $\delta(w_1-w_2+1.5\,w_3)+\delta hs(w_1+w_2)$ with the mean square $\delta^2[(w_1-w_2+1.5\,w_3)^2+h^2(w_1+w_2)^2]$, because $s=\pm1$ with equal probability. Let $t=w_3$, so $w_1+w_2=1-t$ and $w_1-w_2\in[-(1-t),1-t]$. For $t\le0.4$ the first term can be made zero, but the second is at least $0.36\,h^2$. For $t>0.4$ the best choice is $w_1=0$, which gives $(2.5\,t-1)^2+h^2(1-t)^2$ with the minimum $2.25\,h^2/(6.25+h^2)<0.36\,h^2$ at $t^*=(5+2h^2)/(12.5+2h^2)$. Hence $\Drew=\tfrac12\delta^2\cdot2.25\,h^2/\big((6.25+h^2)\Var(Y)\big)$, which for $\delta=0.5$ gives 1.0 percentage point for $h=0.5$, 3.6 points for $h=1$ and 0 for $h=0$. These values are for the best fixed weights. Global stacking fitted on $n$ points is slightly worse, by about $0.25/n$ (the noise variance divided by $n$; we checked this by simulation), that is, by 0.05 points of $R^2$ for $n=500$ and 0.01 points for $n=2000$. In the evaluation we therefore compute $\Drew$ for the fitted $a$ (Section~\ref{sec:synthetic}).
+
+
+\section{Dataset manifest}\label{app:data}
+
+\noindent\begin{minipage}{\textwidth}
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}rlrr@{}}
+\toprule
+\multicolumn{4}{@{}l}{\textbf{Regression (OpenML-CTR23)}}\\
+\textbf{Task} & \textbf{Dataset} & $n$ & $d$\\
+\midrule
+361234 & abalone & 4\,177 & 8\\
+361235 & airfoil\_self\_noise & 1\,503 & 5\\
+361236 & auction\_verification & 2\,043 & 7\\
+361237 & concrete\_compressive\_strength & 1\,030 & 8\\
+361241 & physiochemical\_protein & 45\,730 & 9\\
+361242 & superconductivity & 21\,263 & 81\\
+361244 & solar\_flare & 1\,066 & 10\\
+361247 & naval\_propulsion\_plant & 11\,934 & 14\\
+361249 & white\_wine & 4\,898 & 11\\
+361251 & grid\_stability & 10\,000 & 12\\
+361252 & video\_transcoding & 68\,784 & 18\\
+361253 & wave\_energy & 72\,000 & 48\\
+\bottomrule
+\end{tabular}\hfill
+\begin{tabular}{@{}rlrr@{}}
+\toprule
+\multicolumn{4}{@{}l}{\textbf{Binary classification (OpenML-CC18)}}\\
+\textbf{Task} & \textbf{Dataset} & $n$ & $d$\\
+\midrule
+3 & kr-vs-kp & 3\,196 & 36\\
+31 & credit-g & 1\,000 & 20\\
+43 & spambase & 4\,601 & 57\\
+219 & electricity & 45\,312 & 8\\
+3021 & sick & 3\,772 & 29\\
+3902 & pc4 & 1\,458 & 37\\
+7592 & adult & 48\,842 & 14\\
+9952 & phoneme & 5\,404 & 5\\
+9957 & qsar-biodeg & 1\,055 & 41\\
+9978 & ozone-level-8hr & 2\,534 & 72\\
+10093 & banknote-authentication & 1\,372 & 4\\
+14952 & PhishingWebsites & 11\,055 & 30\\
+\bottomrule
+\end{tabular}
+\tabcaption{Dataset manifest: OpenML task ID, number of rows $n$ before subsampling and number of features $d$ before encoding (OpenML metadata as of December 5, 2026).}
+\label{tab:datasets}
+\end{minipage}
+
+\end{document}
