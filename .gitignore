@@ -40,3 +40,6 @@ report_build/*.pdf
 *.synctex.gz
 *.fdb_latexmk
 *.fls
+
+# Local files that never go to the repo
+ZNOT_COMMIT/
