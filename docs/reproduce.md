@@ -26,6 +26,6 @@ uv run python experiments/exp_g1.py --reps 20 --output-dir outputs/quick/g1  # q
 uv run python report_build/make_figures.py --input-dir outputs/final       # figure of the gate
 ```
 
-The full grid has 5600 repetitions (500 for h = 0, 100 otherwise) and takes about an hour on 16 cores. Results: `results.csv` (one row per repetition) and `summary.csv` (means per setting).
+The full grid has 5600 repetitions (500 for h = 0, 100 otherwise) and takes about 35 minutes on 16 cores (about 9 CPU-hours). Results: `results.csv` (one row per repetition) and `summary.csv` (means per setting).
 
 TODO: `exp_g2.py`, `exp_real.py`, `analysis.py`, `make_tables.py`.
