@@ -1,6 +1,8 @@
 """Steps 2-5: model range, global stacking, meta-model, clipping (plan 3.1-3.2)."""
 import numpy as np
 
+from idew.qp import simplex_qp
+
 
 def model_range(F):
     """Return f_min, f_max and spread D = f_max - f_min per row (step 2).
@@ -14,8 +16,16 @@ def model_range(F):
 
 
 def fit_global_stacking(F_oof, y):
-    """Step 3: w0 = argmin over simplex of mean (y - F w)^2 (plan 1.1). Uses qp.simplex_qp."""
-    raise NotImplementedError
+    """Step 3: w0 = argmin over simplex of mean (y - F w)^2 (plan 1.1).
+
+    On the simplex y - w^T f = w^T e with e = y 1 - f, so the loss equals
+    w^T Q w with Q = mean(e e^T): the same QP as for local weights, with lam = 0.
+    """
+    F_oof = np.asarray(F_oof, dtype=float)
+    y = np.asarray(y, dtype=float)
+    E = y[:, None] - F_oof
+    Q = E.T @ E / len(y)
+    return simplex_qp(Q)
 
 
 def fit_meta_model(X, F, y, is_classification, seed):
