@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Full experiment suite: one command, fixed seeds (plan 3.7).
-# Results go to outputs/final/. Placeholder: the steps are not wired up yet.
+# Results go to outputs/final/. Steps marked TODO are not wired up yet.
 
 set -Eeuo pipefail
 
@@ -13,11 +13,11 @@ mkdir -p "$OUT"
 export PYTHONUNBUFFERED=1
 export MPLBACKEND=Agg
 
-# TODO 1. tests
-# uv run python -m pytest -q
+# 1. tests
+uv run python -m pytest -q
 
-# TODO 2. simulation G1 (plan 4.2)
-# uv run python experiments/exp_g1.py --output-dir "$OUT/g1"
+# 2. simulation G1 (plan 4.2)
+uv run python experiments/exp_g1.py --output-dir "$OUT/g1"
 
 # TODO 3. simulation G2 (plan 4.2)
 # uv run python experiments/exp_g2.py --output-dir "$OUT/g2"
@@ -28,6 +28,6 @@ export MPLBACKEND=Agg
 # TODO 5. statistical analysis RQ1-RQ3 (plan 4.6)
 # uv run python experiments/analysis.py --input-dir "$OUT" --output-dir "$OUT/analysis"
 
-# TODO 6. report tables and figures (reads CSV only)
-# uv run python report_build/make_tables.py
-# uv run python report_build/make_figures.py
+# 6. report tables and figures (reads CSV only)
+# TODO uv run python report_build/make_tables.py
+uv run python report_build/make_figures.py --input-dir "$OUT"

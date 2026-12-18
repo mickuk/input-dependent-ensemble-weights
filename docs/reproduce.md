@@ -18,4 +18,14 @@ Writes all results to `outputs/final/`.
 
 ## Individual steps
 
-TODO: commands for `experiments/exp_g1.py`, `exp_g2.py`, `exp_real.py`, `analysis.py` and `report_build/`.
+### Simulation G1 (plan 4.2)
+
+```bash
+uv run python experiments/exp_g1.py --output-dir outputs/final/g1          # full plan grid
+uv run python experiments/exp_g1.py --reps 20 --output-dir outputs/quick/g1  # quick check
+uv run python report_build/make_figures.py --input-dir outputs/final       # figure of the gate
+```
+
+The full grid has 5600 repetitions (500 for h = 0, 100 otherwise) and takes about an hour on 16 cores. Results: `results.csv` (one row per repetition) and `summary.csv` (means per setting).
+
+TODO: `exp_g2.py`, `exp_real.py`, `analysis.py`, `make_tables.py`.
