@@ -1,6 +1,9 @@
 """Steps 2-5: model range, global stacking, meta-model, clipping (plan 3.1-3.2)."""
 import numpy as np
+from sklearn.ensemble import HistGradientBoostingClassifier, HistGradientBoostingRegressor
 
+from idew.config import HGB_LEARNING_RATE, HGB_MAX_ITER
+from idew.metrics import squared_loss
 from idew.qp import simplex_qp
 
 
@@ -29,13 +32,30 @@ def fit_global_stacking(F_oof, y):
 
 
 def fit_meta_model(X, F, y, is_classification, seed):
-    """Step 4: gradient boosting g_hat on [x, f] (squared loss / log loss)."""
-    raise NotImplementedError
+    """Step 4: gradient boosting g_hat on [x, f] (squared loss / log loss).
+
+    This is stacking with passthrough: the meta-model sees the features and the
+    base-model predictions. `seed` fixes the early-stopping validation split.
+    """
+    if is_classification:
+        model = HistGradientBoostingClassifier(
+            learning_rate=HGB_LEARNING_RATE, max_iter=HGB_MAX_ITER,
+            early_stopping=True, random_state=seed,
+        )
+    else:
+        model = HistGradientBoostingRegressor(
+            learning_rate=HGB_LEARNING_RATE, max_iter=HGB_MAX_ITER,
+            early_stopping=True, random_state=seed,
+        )
+    return model.fit(np.hstack([X, F]), y)
 
 
 def predict_meta_model(model, X, F, is_classification):
-    """g_hat(x): value in regression, probability in classification."""
-    raise NotImplementedError
+    """g_hat(x): value in regression, probability of class 1 in classification."""
+    Z = np.hstack([X, F])
+    if is_classification:
+        return model.predict_proba(Z)[:, 1]
+    return model.predict(Z)
 
 
 def clip_to_range(g, F):
@@ -49,4 +69,5 @@ def clip_to_range(g, F):
 
 def best_single_model(F_oof, y):
     """Index of the base model with the lowest OOF loss (baseline, plan 4.1)."""
-    raise NotImplementedError
+    losses = [squared_loss(y, F_oof[:, j]) for j in range(F_oof.shape[1])]
+    return int(np.argmin(losses))
