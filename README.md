@@ -4,7 +4,7 @@ Research code for **When should ensemble weights depend on the input?**
 
 For fixed base models, the best convex combination with input-dependent weights is the true regression function clipped to the range of the model predictions. This splits the advantage of a meta-model over global stacking into a gain from **local weights** (reweighting) and a gain from **extrapolation**. A cross-fitted **gate** decides, using the training data only, whether local weights should be switched on.
 
-> Work in progress. The repository currently contains the project skeleton: modules, function signatures and docstrings, with no implementation yet.
+> Work in progress. Implemented so far: model range and clipping, gains, simplex QP, global stacking, meta-model, simulation G1/G2 generators and the gate. Modules that still raise `NotImplementedError` are planned.
 
 ## Installation
 
@@ -60,10 +60,19 @@ src/idew/
   pipeline.py       run_split(): steps 1-9 for one split
 tests/              QP vs cvxpy, lemma checks, rho vectors, no-leakage test
 experiments/        exp_g1.py, exp_g2.py, exp_real.py, analysis.py
+examples/           visual_demo.py: figures of the lemma and of simulation G1
 report_build/       Tables and figures for the report, built from saved CSV files
 report/             Final report and slides (PDF only)
 docs/               Plan-to-code map, reproduction guide
 ```
+
+## Visual demo
+
+```bash
+uv run python examples/visual_demo.py
+```
+
+Saves three figures to `outputs/figures/`: the lemma in 1D (model range, `c = clip(m)`, stacking `a`), maps of the spread and the pointwise gain in G1, and true vs measured gains in G1.
 
 ## Reproducing
 
