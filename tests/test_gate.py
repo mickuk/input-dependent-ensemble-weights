@@ -25,8 +25,10 @@ def test_loss_differences_cover_every_point():
 def test_gate_switches_on_with_large_gain():
     """G1 with h = 1 and n = 2000: local weights gain 3.6 R^2 points, the gate must see it."""
     X, y, F, _ = generate_g1(2000, 0, h=1.0, tau=0.0, seed=2)
-    use_local, p = run_gate(X, F, y, False, n_folds=5, n_repeats=3, level=0.05, seed=0)
+    use_local, p, p_values = run_gate(X, F, y, False, n_folds=5, n_repeats=3, level=0.05,
+                                      seed=0)
     assert use_local and p < 0.05
+    assert len(p_values) == 3 and p == min(1.0, 2 * sorted(p_values)[1])
 
 
 def test_gate_is_reproducible():
