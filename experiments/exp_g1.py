@@ -39,15 +39,17 @@ def run_one(setting_id, n, d_noise, h, tau, rep):
     c_hat = clip_to_range(g_hat, F_test)
 
     # steps 6-7: gate and A/A test, training part only
-    use_local, p_gate = run_gate(X, F, y, False, config.GATE_K, config.GATE_S,
-                                 config.GATE_LEVEL, seed)
-    p_aa = aa_test(X, F, y, False, config.GATE_K, config.GATE_S, seed)
+    use_local, p_gate, p_gate_splits = run_gate(X, F, y, False, config.GATE_K, config.GATE_S,
+                                                config.GATE_LEVEL, seed)
+    p_aa, p_aa_splits = aa_test(X, F, y, False, config.GATE_K, config.GATE_S, seed)
     final = c_hat if use_local else a
 
     # step 9: measured gains (normalized by L0) and true gains (normalized by Var(Y))
     L0 = baseline_loss(y, y_test)
     measured = gains(y_test, a, c_hat, g_hat)
     true = true_gains(m_test, F_test, a)
+    single_p_values = {f"p_gate_{s + 1}": p for s, p in enumerate(p_gate_splits)}
+    single_p_values |= {f"p_aa_{s + 1}": p for s, p in enumerate(p_aa_splits)}
     return {
         "n": n, "d_noise": d_noise, "h": h, "tau": tau, "rep": rep, "seed": seed,
         "Delta_rew": true["Delta_rew"] / G1_VAR_Y,
@@ -59,6 +61,7 @@ def run_one(setting_id, n, d_noise, h, tau, rep):
         "p_gate": p_gate,
         "aa_reject": bool(p_aa < config.GATE_LEVEL),
         "p_aa": p_aa,
+        **single_p_values,
         "seconds": time.perf_counter() - start,
     }
 

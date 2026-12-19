@@ -4,7 +4,7 @@ Research code for **When should ensemble weights depend on the input?**
 
 For fixed base models, the best convex combination with input-dependent weights is the true regression function clipped to the range of the model predictions. This splits the advantage of a meta-model over global stacking into a gain from **local weights** (reweighting) and a gain from **extrapolation**. A cross-fitted **gate** decides, using the training data only, whether local weights should be switched on.
 
-> Work in progress. Implemented so far: model range and clipping, gains, simplex QP, global stacking, meta-model, simulation G1/G2 generators and the gate. Modules that still raise `NotImplementedError` are planned.
+> Work in progress. Implemented: steps 1-9 of the pipeline with k-NN-QP as the explicit local method, simulation G1, the real-data experiment on 24 OpenML tasks and the RQ1 analysis. Planned: the competence forest with its controls, simulation G2 and the RQ2-RQ3 tests (functions that still raise `NotImplementedError`).
 
 ## Installation
 
@@ -72,7 +72,18 @@ docs/               Plan-to-code map, reproduction guide
 uv run python examples/visual_demo.py
 ```
 
-Saves three figures to `outputs/figures/`: the lemma in 1D (model range, `c = clip(m)`, stacking `a`), maps of the spread and the pointwise gain in G1, and true vs measured gains in G1.
+Saves three figures to `outputs/figures/`: the lemma in 1D (model range, `c = clip(m)`, stacking `a`), the regions of simulation G1 (who is right where, and where local weights can gain), and true vs measured gains in G1.
+
+## Experiments
+
+| Script | What it does | Output |
+|---|---|---|
+| `experiments/exp_g1.py` | simulation G1: gains, gate and A/A test on the full grid of the plan | `outputs/final/g1/` |
+| `experiments/exp_real.py` | 24 OpenML tasks x 10 outer splits: base models, steps 2-9 | `outputs/final/real/` |
+| `experiments/analysis.py` | RQ1 tests and the "do no harm" check of the gate | `outputs/final/analysis/` |
+| `report_build/make_figures.py` | figures for the report from the saved CSV files | `report_build/figures/` |
+
+Implementation choices that the plan does not fix are listed in [`docs/implementation_notes.md`](docs/implementation_notes.md).
 
 ## Reproducing
 

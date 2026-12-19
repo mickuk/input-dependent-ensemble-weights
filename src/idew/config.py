@@ -2,8 +2,13 @@
 
 Every number used by the code should come from here, so that the code can be
 checked against the plan line by line. Section numbers refer to proposal_en.tex.
+Settings marked "technical" are not in the plan; they only make the fits run.
 """
+from pathlib import Path
+
 import numpy as np
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
 
 # --- Validation protocol (plan 4.4) -----------------------------------------
 OUTER_FOLDS = 5                 # 5-fold outer CV ...
@@ -15,6 +20,8 @@ TUNE_FOLDS = 3                  # tuning of combination methods (plan 4.1)
 MAX_ROWS = 10_000               # subsample larger datasets (stratified in classification)
 MAX_CATEGORIES = 20             # one-hot: rare categories merged above this
 DATA_SEED = 0
+OPENML_CACHE = REPO_ROOT / "openml_cache"            # downloaded datasets (not in git)
+PREDICTIONS_DIR = REPO_ROOT / "outputs" / "preds"    # stored base-model predictions
 
 REGRESSION_TASKS = (            # OpenML-CTR23
     361234, 361235, 361236, 361237, 361241, 361242,
@@ -32,6 +39,8 @@ RF_N_TREES = 300
 HGB_LEARNING_RATE = 0.1
 HGB_MAX_ITER = 500                      # with early stopping
 MLP_HIDDEN = (64, 64)                   # with early stopping
+MLP_MAX_ITER = 500                      # technical: upper bound, early stopping ends sooner
+LOGREG_MAX_ITER = 2000                  # technical: lbfgs iterations
 
 # --- Gate (plan 3.3) --------------------------------------------------------
 GATE_K = 5                      # folds

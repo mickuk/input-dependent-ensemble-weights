@@ -31,19 +31,29 @@ def normalized_gain(gain, L0):
     return gain / L0
 
 
-def top_spread_share(y, a, c_hat, D, fraction):
-    """Share of G_rew that falls on the `fraction` of points with the largest D(x) (plan 4.5).
+def top_spread_gain(y, a, c_hat, D, fraction):
+    """Part of G_rew that comes from the `fraction` of points with the largest D(x).
 
-    Returns nan when the total gain is zero.
+    Same units as G_rew (sum of the pointwise gains on those points divided by the
+    number of all points), so top_spread_gain / G_rew is the share of plan 4.5.
     """
     y, a, c_hat, D = (np.asarray(v, dtype=float) for v in (y, a, c_hat, D))
     pointwise_gain = (y - a) ** 2 - (y - c_hat) ** 2
-    total = pointwise_gain.sum()
-    if total == 0:
-        return float("nan")
     n_top = int(np.ceil(fraction * len(D)))
     top = np.argsort(-D, kind="stable")[:n_top]
-    return float(pointwise_gain[top].sum() / total)
+    return float(pointwise_gain[top].sum() / len(D))
+
+
+def top_spread_share(y, a, c_hat, D, fraction):
+    """Share of G_rew that falls on the `fraction` of points with the largest D(x) (plan 4.5).
+
+    Meaningful only when G_rew > 0; returns nan when the total gain is zero.
+    """
+    y, a, c_hat = (np.asarray(v, dtype=float) for v in (y, a, c_hat))
+    total = np.mean((y - a) ** 2 - (y - c_hat) ** 2)
+    if total == 0:
+        return float("nan")
+    return top_spread_gain(y, a, c_hat, D, fraction) / total
 
 
 def effective_number_of_models(W):

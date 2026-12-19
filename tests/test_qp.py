@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from idew.combine import fit_global_stacking
-from idew.qp import kkt_holds, objective, simplex_qp, solve_on_support
+from idew.qp import kkt_holds, objective, penalized_terms, simplex_qp, solve_on_support
 
 
 def random_problem(seed, n=60, M=5, collinear=False):
@@ -61,10 +61,23 @@ def test_large_lambda_approaches_w0():
 def test_kkt_on_returned_solution():
     _, Q, w0 = random_problem(2)
     w = simplex_qp(Q, w0, 0.1)
+    H, b = penalized_terms(Q, w0, 0.1)
     support = np.flatnonzero(w > 1e-12)
-    w_s, mu = solve_on_support(Q, w0, 0.1, support)
+    w_s, mu = solve_on_support(H, b, support)
     np.testing.assert_allclose(w, w_s, atol=1e-12)
-    assert kkt_holds(Q, w0, 0.1, w, mu)
+    assert kkt_holds(H, b, w, mu)
+
+
+@pytest.mark.parametrize("seed", range(10))
+def test_sparse_optimum(seed):
+    """Models with a large common bias get zero weight; the QP must still match cvxpy."""
+    E, _, w0 = random_problem(seed)
+    E[:, 2:] += 3.0  # models 2-4 are much worse
+    Q = E.T @ E / len(E)
+    w = simplex_qp(Q, w0, 0.01)
+    w_ref, value_ref = cvxpy_solution(E, w0, 0.01)
+    assert objective(Q, w0, 0.01, w) <= value_ref + 1e-7
+    np.testing.assert_allclose(w, w_ref, atol=1e-4)
 
 
 def test_global_stacking_recovers_true_weights():

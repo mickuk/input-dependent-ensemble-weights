@@ -56,23 +56,24 @@ def combine_p_values(p_values):
 
 
 def run_gate(X, F, y, is_classification, n_folds, n_repeats, level, seed):
-    """Steps 6-7: return (use_local, p).
+    """Steps 6-7: return (use_local, p, p_values).
 
     use_local = True means the final method outputs c_hat (7a), otherwise a (7b).
+    p_values are the p-values of the single fold splits, p is their combination.
     """
     p_values = [
         one_sided_t_test(loss_differences(X, F, y, is_classification, n_folds, seed + s))
         for s in range(n_repeats)
     ]
     p = combine_p_values(p_values)
-    return p < level, p
+    return p < level, p, p_values
 
 
 def aa_test(X, F, y, is_classification, n_folds, n_repeats, seed):
     """A/A test: a is replaced by a second c_hat that differs only in the meta-model seed.
 
     Here E[d] = 0 exactly, so H0 is true and the rejection rate estimates the level
-    of the gate (plan 3.3). Returns the combined p-value.
+    of the gate (plan 3.3). Returns the combined p-value and the single p-values.
     """
     p_values = []
     for s in range(n_repeats):
@@ -82,4 +83,4 @@ def aa_test(X, F, y, is_classification, n_folds, n_repeats, seed):
                                                seed + s + 10_000)
         d = (y - c_second) ** 2 - (y - c_first) ** 2
         p_values.append(one_sided_t_test(d))
-    return combine_p_values(p_values)
+    return combine_p_values(p_values), p_values
